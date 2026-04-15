@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SecureChat</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<script src="/socket.io/socket.io.js"></script>
+<style>
+:root {
+  --bg:       #08090d;
+  --bg2:      #0f1117;
+  --bg3:      #161a24;
+  --bg4:      #1e2333;
+  --border:   #1e2638;
+  --accent:   #00e5ff;
+  --accent2:  #7b2fff;
+  --danger:   #ff3e6c;
+  --success:  #00e09e;
+  --text:     #dde4f0;
+  --muted:    #4d5a72;
+  --muted2:   #8896aa;
+  --sent:     #0a2233;
+  --recv:     #140e2a;
+  --mono:     'Share Tech Mono', monospace;
+  --ui:       'Syne', sans-serif;
+  --radius:   10px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  font-family: var(--ui);
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 0;
+  background:
+    radial-gradient(ellipse 50% 35% at 15% 10%, rgba(0,229,255,.05) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 30% at 85% 90%, rgba(123,47,255,.07) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* ─────────────────────────────────────────────────
+   AUTH SCREEN
+───────────────────────────────────────────────── */
+#auth-screen {
+  position: relative; z-index: 10;
+  width: 100%; max-width: 420px;
+  padding: 20px;
+  animation: fadeUp .45s ease both;
+}
+
+.auth-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 44px 40px 40px;
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--accent2), var(--accent), var(--accent2));
+}
+
+.brand {
+  text-align: center;
+  margin-bottom: 36px;
+}
+
+.brand-icon {
+  width: 52px; height: 52px;
+  background: linear-gradient(135deg, var(--accent2), var(--accent));
+  border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 24px;
+  margin: 0 auto 14px;
+  box-shadow: 0 0 30px rgba(0,229,255,.2);
+}
+
+.brand h1 {
+  font-size: 26px; font-weight: 800;
+  letter-spacing: -1px;
+  background: linear-gradient(90deg, var(--accent), #a78bfa);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.brand p {
+  font-size: 11px; letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--muted); margin-top: 4px;
+  font-family: var(--mono);
+}
+
+.tabs {
+  display: flex; gap: 4px;
+  background: var(--bg3);
+  border-radius: 8px; padding: 4px;
+  margin-bottom: 28px;
+}
+
+.tab-btn {
+  flex: 1; padding: 9px;
+  border: none; border-radius: 6px;
+  font-family: var(--ui); font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all .2s;
+  background: transparent; color: var(--muted2);
+}
+
+.tab-btn.active {
+  background: var(--bg4);
+  color: var(--accent);
+  box-shadow: 0 1px 6px rgba(0,0,0,.4);
+}
+
+.field { margin-bottom: 16px; }
+
+.field label {
+  display: block; font-size: 11px;
+  font-weight: 700; letter-spacing: 1.5px;
+  text-transform: uppercase; color: var(--muted2);
+  margin-bottom: 7px; font-family: var(--mono);
+}
+
+.field input {
+  width: 100%; padding: 12px 14px;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: var(--radius); color: var(--text);
+  font-size: 14px; font-family: var(--ui);
+  transition: border-color .2s, box-shadow .2s;
+  outline: none;
+}
+
+.field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0,229,255,.1);
+}
+
+.btn-primary {
+  width: 100%; padding: 13px;
+  background: linear-gradient(90deg, var(--accent2), var(--accent));
+  border: none; border-radius: var(--radius);
+  color: #000; font-family: var(--ui);
+  font-size: 14px; font-weight: 700;
+  cursor: pointer; letter-spacing: .5px;
+  transition: opacity .2s, transform .15s;
+  margin-top: 4px;
+}
+
+.btn-primary:hover  { opacity: .9; transform: translateY(-1px); }
+.btn-primary:active { transform: translateY(0); }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+.error-msg {
+  background: rgba(255,62,108,.1); border: 1px solid rgba(255,62,108,.3);
+  color: var(--danger); border-radius: 8px;
+  padding: 10px 14px; font-size: 13px;
+  margin-bottom: 16px; display: none;
+  font-family: var(--mono);
+}
+
+.error-msg.show { display: block; }
+
+.lock-note {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 20px; padding: 10px 14px;
+  background: rgba(0,229,255,.04);
+  border: 1px solid rgba(0,229,255,.1);
+  border-radius: 8px; font-size: 11px;
+  color: var(--muted2); font-family: var(--mono);
+}
+
+/* ─────────────────────────────────────────────────
+   CHAT SCREEN
+───────────────────────────────────────────────── */
+#chat-screen {
+  display: none;
+  position: fixed; inset: 0; z-index: 10;
+  flex-direction: row;
+}
+
+#chat-screen.visible { display: flex; }
+
+/* Sidebar */
+.sidebar {
+  width: 280px; min-width: 240px;
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  flex-shrink: 0;
+}
+
+.sidebar-header {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-brand {
+  display: flex; align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.sidebar-brand-left {
+  display: flex; align-items: center; gap: 10px;
+}
+
+.s-icon {
+  width: 34px; height: 34px;
+  background: linear-gradient(135deg, var(--accent2), var(--accent));
+  border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px;
+}
+
+.sidebar-brand-left span {
+  font-size: 16px; font-weight: 800;
+  letter-spacing: -.5px;
+}
+
+.btn-logout {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted2); font-size: 11px;
+  font-family: var(--mono); padding: 5px 10px;
+  border-radius: 6px; cursor: pointer;
+  transition: all .2s; letter-spacing: .5px;
+}
+
+.btn-logout:hover { border-color: var(--danger); color: var(--danger); }
+
+.me-chip {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--bg3); border-radius: 8px;
+  padding: 8px 12px; font-size: 13px;
+}
+
+.avatar {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent2), var(--accent));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: #000; flex-shrink: 0;
+}
+
+.avatar.sm { width: 22px; height: 22px; font-size: 10px; }
+.avatar.md { width: 36px; height: 36px; font-size: 14px; }
+
+.me-chip .username { font-weight: 600; flex: 1; }
+
+.online-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 6px var(--success);
+}
+
+.section-label {
+  font-size: 10px; font-weight: 700;
+  letter-spacing: 2px; text-transform: uppercase;
+  color: var(--muted); font-family: var(--mono);
+  padding: 16px 20px 8px;
+}
+
+.user-list {
+  flex: 1; overflow-y: auto;
+  padding: 0 10px 10px;
+}
+
+.user-list::-webkit-scrollbar { width: 4px; }
+.user-list::-webkit-scrollbar-track { background: transparent; }
+.user-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.user-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 9px;
+  cursor: pointer; transition: background .15s;
+  margin-bottom: 2px; position: relative;
+}
+
+.user-item:hover { background: var(--bg3); }
+.user-item.active { background: var(--bg4); }
+
+.user-item .name {
+  font-size: 14px; font-weight: 600; flex: 1; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.user-item .status-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-dot.online  { background: var(--success); box-shadow: 0 0 5px var(--success); }
+.status-dot.offline { background: var(--muted); }
+
+.unread-badge {
+  background: var(--accent); color: #000;
+  border-radius: 10px; padding: 2px 7px;
+  font-size: 10px; font-weight: 700;
+  font-family: var(--mono); display: none;
+}
+
+.unread-badge.show { display: block; }
+
+.empty-users {
+  text-align: center; padding: 30px 20px;
+  color: var(--muted); font-size: 13px;
+  font-family: var(--mono); line-height: 1.8;
+}
+
+/* Main chat area */
+.chat-area {
+  flex: 1; display: flex; flex-direction: column;
+  background: var(--bg); overflow: hidden;
+}
+
+.chat-header {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 12px;
+  background: var(--bg2);
+}
+
+.chat-header-info { flex: 1; }
+.chat-header-name { font-size: 16px; font-weight: 700; }
+.chat-header-status {
+  font-size: 11px; color: var(--muted2);
+  font-family: var(--mono); margin-top: 2px;
+}
+
+.enc-badge {
+  display: flex; align-items: center; gap: 6px;
+  background: rgba(0,224,158,.08);
+  border: 1px solid rgba(0,224,158,.2);
+  border-radius: 20px; padding: 5px 12px;
+  font-size: 11px; font-weight: 600;
+  color: var(--success); font-family: var(--mono);
+}
+
+/* Empty state */
+.chat-empty {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  color: var(--muted); gap: 12px;
+}
+
+.chat-empty-icon {
+  font-size: 48px; opacity: .3;
+}
+
+.chat-empty h3 { font-size: 18px; font-weight: 700; color: var(--muted2); }
+.chat-empty p  { font-size: 13px; font-family: var(--mono); text-align: center; max-width: 280px; line-height: 1.7; }
+
+/* Messages */
+.messages-wrap {
+  flex: 1; overflow-y: auto;
+  padding: 20px 24px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+
+.messages-wrap::-webkit-scrollbar { width: 5px; }
+.messages-wrap::-webkit-scrollbar-track { background: transparent; }
+.messages-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+.msg-group { margin-bottom: 12px; }
+
+.msg-row {
+  display: flex; max-width: 72%;
+  margin-bottom: 3px;
+}
+
+.msg-row.sent { margin-left: auto; justify-content: flex-end; }
+.msg-row.recv { margin-right: auto; }
+
+.bubble {
+  padding: 10px 14px;
+  border-radius: 16px; font-size: 14px;
+  line-height: 1.55; word-break: break-word;
+  position: relative;
+}
+
+.bubble.sent {
+  background: var(--sent);
+  border: 1px solid rgba(0,229,255,.15);
+  border-bottom-right-radius: 4px;
+  color: var(--text);
+}
+
+.bubble.recv {
+  background: var(--recv);
+  border: 1px solid rgba(123,47,255,.15);
+  border-bottom-left-radius: 4px;
+  color: var(--text);
+}
+
+.msg-meta {
+  font-size: 10px; color: var(--muted);
+  font-family: var(--mono);
+  margin-top: 2px; padding: 0 4px;
+}
+
+.msg-row.sent .msg-meta { text-align: right; }
+
+.day-divider {
+  display: flex; align-items: center; gap: 12px;
+  margin: 16px 0; color: var(--muted);
+  font-size: 11px; font-family: var(--mono);
+}
+
+.day-divider::before, .day-divider::after {
+  content: ''; flex: 1;
+  height: 1px; background: var(--border);
+}
+
+.decrypt-err {
+  font-size: 11px; color: var(--danger);
+  font-family: var(--mono); font-style: italic;
+}
+
+/* Input bar */
+.input-bar {
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg2);
+  display: flex; gap: 10px; align-items: flex-end;
+}
+
+.msg-input {
+  flex: 1; background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 12px; padding: 12px 16px;
+  color: var(--text); font-size: 14px;
+  font-family: var(--ui); resize: none;
+  outline: none; max-height: 140px;
+  transition: border-color .2s, box-shadow .2s;
+  line-height: 1.5;
+}
+
+.msg-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0,229,255,.08);
+}
+
+.btn-send {
+  width: 44px; height: 44px; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--accent2), var(--accent));
+  border: none; border-radius: 12px;
+  color: #000; font-size: 18px;
+  cursor: pointer; transition: all .2s;
+  display: flex; align-items: center; justify-content: center;
+}
+
+.btn-send:hover  { opacity: .9; transform: scale(1.05); }
+.btn-send:active { transform: scale(.97); }
+.btn-send:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+
+/* Toast notifications */
+.toast-wrap {
+  position: fixed; bottom: 24px; right: 24px;
+  z-index: 1000; display: flex; flex-direction: column;
+  gap: 8px; align-items: flex-end;
+}
+
+.toast {
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 18px;
+  font-size: 13px; color: var(--text);
+  box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  animation: slideIn .3s ease both;
+  display: flex; align-items: center; gap: 8px;
+  max-width: 300px;
+}
+
+.toast.success { border-color: rgba(0,224,158,.3); }
+.toast.error   { border-color: rgba(255,62,108,.3); }
+
+/* Loading overlay */
+#loading {
+  position: fixed; inset: 0; z-index: 500;
+  background: rgba(8,9,13,.85);
+  display: none; align-items: center; justify-content: center;
+  flex-direction: column; gap: 14px;
+  font-family: var(--mono); font-size: 13px;
+  color: var(--accent);
+}
+
+#loading.show { display: flex; }
+
+.spinner {
+  width: 34px; height: 34px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+
+/* Animations */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(16px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .sidebar { width: 220px; min-width: 180px; }
+  .chat-header { padding: 12px 16px; }
+  .messages-wrap { padding: 14px 16px; }
+  .input-bar { padding: 12px 14px; }
+  .enc-badge span { display: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════
+     AUTH SCREEN
+═══════════════════════════════════════ -->
+<div id="auth-screen">
+  <div class="auth-card">
+    <div class="brand">
+      <div class="brand-icon">🔐</div>
+      <h1>SecureChat</h1>
+      <p>End-to-End Encrypted</p>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('login')">Login</button>
+      <button class="tab-btn" onclick="switchTab('register')">Register</button>
+    </div>
+
+    <div id="auth-error" class="error-msg"></div>
+
+    <!-- Login form -->
+    <div id="tab-login">
+      <div class="field">
+        <label>Username</label>
+        <input type="text" id="login-user" placeholder="your_username" autocomplete="username" />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="login-pass" placeholder="••••••••" autocomplete="current-password" />
+      </div>
+      <button class="btn-primary" id="btn-login" onclick="doLogin()">Login</button>
+    </div>
+
+    <!-- Register form -->
+    <div id="tab-register" style="display:none">
+      <div class="field">
+        <label>Username</label>
+        <input type="text" id="reg-user" placeholder="choose_a_username" autocomplete="username" />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="reg-pass" placeholder="min. 6 characters" autocomplete="new-password" />
+      </div>
+      <div class="field">
+        <label>Confirm Password</label>
+        <input type="password" id="reg-pass2" placeholder="repeat password" autocomplete="new-password" />
+      </div>
+      <button class="btn-primary" id="btn-register" onclick="doRegister()">Create Account</button>
+    </div>
+
+    <div class="lock-note">
+      🔒 <span>Messages are encrypted with your password — not even the server can read them.</span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════
+     CHAT SCREEN
+═══════════════════════════════════════ -->
+<div id="chat-screen">
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-brand">
+        <div class="sidebar-brand-left">
+          <div class="s-icon">🔐</div>
+          <span>SecureChat</span>
+        </div>
+        <button class="btn-logout" onclick="doLogout()">LOG OUT</button>
+      </div>
+      <div class="me-chip">
+        <div class="avatar sm" id="me-avatar"></div>
+        <span class="username" id="me-username"></span>
+        <div class="online-dot"></div>
+      </div>
+    </div>
+
+    <div class="section-label">Conversations</div>
+    <div class="user-list" id="user-list">
+      <div class="empty-users">No users yet.<br/>Share the link so<br/>others can register!</div>
+    </div>
+  </div>
+
+  <!-- Chat area -->
+  <div class="chat-area">
+    <!-- Empty state -->
+    <div class="chat-empty" id="chat-empty">
+      <div class="chat-empty-icon">💬</div>
+      <h3>No conversation open</h3>
+      <p>Select a user from the sidebar to start an encrypted conversation.</p>
+    </div>
+
+    <!-- Active conversation -->
+    <div id="chat-active" style="display:none; flex:1; flex-direction:column; overflow:hidden;">
+      <div class="chat-header">
+        <div class="avatar md" id="chat-avatar"></div>
+        <div class="chat-header-info">
+          <div class="chat-header-name" id="chat-partner-name"></div>
+          <div class="chat-header-status" id="chat-partner-status">offline</div>
+        </div>
+        <div class="enc-badge">🔒 <span>Encrypted</span></div>
+      </div>
+
+      <div class="messages-wrap" id="messages-wrap"></div>
+
+      <div class="input-bar">
+        <textarea
+          class="msg-input"
+          id="msg-input"
+          rows="1"
+          placeholder="Type a message…"
+          onkeydown="handleKey(event)"
+          oninput="autoResize(this)"
+        ></textarea>
+        <button class="btn-send" id="btn-send" onclick="sendMessage()">➤</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Loading overlay -->
+<div id="loading">
+  <div class="spinner"></div>
+  <div id="loading-text">Encrypting keys…</div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════════
+let state = {
+  me: null,           // logged-in username
+  privateKey: null,   // CryptoKey (ECDH private, in memory only)
+  publicKeyJwk: null, // our public key JWK
+  partner: null,      // currently open chat partner
+  sharedKeys: {},     // { username: CryptoKey } — cached derived AES keys
+  users: [],          // [{ username, online }]
+  messages: {},       // { username: [msg, …] }
+  unread: {},         // { username: count }
+};
+
+let socket = null;
+
+// ═══════════════════════════════════════════════════════════════
+//  WEB CRYPTO HELPERS
+// ═══════════════════════════════════════════════════════════════
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function buf2b64(buf) {
+  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+
+function b642buf(b64) {
+  return Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+}
+
+// Derive a key from password using PBKDF2 (for wrapping the private key)
+async function deriveWrappingKey(password, saltBuf) {
+  const base = await crypto.subtle.importKey(
+    'raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: saltBuf, iterations: 150000, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['wrapKey', 'unwrapKey']
+  );
+}
+
+// Generate ECDH key pair
+async function generateKeyPair() {
+  return crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey']
+  );
+}
+
+// Wrap private key with a password-derived AES key
+async function wrapPrivateKey(privateKey, wrappingKey) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const wrapped = await crypto.subtle.wrapKey(
+    'jwk', privateKey, wrappingKey, { name: 'AES-GCM', iv }
+  );
+  return { wrappedPrivateKey: buf2b64(wrapped), wrapIv: buf2b64(iv) };
+}
+
+// Unwrap private key
+async function unwrapPrivateKey(wrappedB64, ivB64, wrappingKey) {
+  return crypto.subtle.unwrapKey(
+    'jwk',
+    b642buf(wrappedB64),
+    wrappingKey,
+    { name: 'AES-GCM', iv: b642buf(ivB64) },
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    ['deriveKey']
+  );
+}
+
+// Derive a shared AES-GCM key from our private key + their public key JWK
+async function deriveSharedKey(myPrivateKey, theirPubJwk) {
+  const theirPub = await crypto.subtle.importKey(
+    'jwk', theirPubJwk,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false, []
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'ECDH', public: theirPub },
+    myPrivateKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+async function getSharedKey(username) {
+  if (state.sharedKeys[username]) return state.sharedKeys[username];
+  const res  = await fetch(`/api/pubkey/${username}`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not fetch public key');
+  const key = await deriveSharedKey(state.privateKey, data.publicKeyJwk);
+  state.sharedKeys[username] = key;
+  return key;
+}
+
+async function encryptMsg(plaintext, sharedKey) {
+  const iv   = crypto.getRandomValues(new Uint8Array(12));
+  const ctBuf = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv }, sharedKey, enc.encode(plaintext)
+  );
+  return { ciphertext: buf2b64(ctBuf), iv: buf2b64(iv) };
+}
+
+async function decryptMsg(ctB64, ivB64, sharedKey) {
+  const plain = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: b642buf(ivB64) },
+    sharedKey,
+    b642buf(ctB64)
+  );
+  return dec.decode(plain);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════════════════════════
+function showLoading(msg = 'Working…') {
+  document.getElementById('loading-text').textContent = msg;
+  document.getElementById('loading').classList.add('show');
+}
+function hideLoading() { document.getElementById('loading').classList.remove('show'); }
+
+function showError(msg) {
+  const el = document.getElementById('auth-error');
+  el.textContent = msg; el.classList.add('show');
+}
+function clearError() {
+  document.getElementById('auth-error').classList.remove('show');
+}
+
+function toast(msg, type = 'info') {
+  const wrap = document.getElementById('toast-wrap');
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+  t.innerHTML = `<span>${icons[type] || ''}</span> <span>${msg}</span>`;
+  wrap.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translateX(16px)'; t.style.transition = '.3s'; }, 3000);
+  setTimeout(() => t.remove(), 3400);
+}
+
+function initials(name) { return (name || '?')[0].toUpperCase(); }
+
+function switchTab(tab) {
+  clearError();
+  document.getElementById('tab-login').style.display    = tab === 'login'    ? '' : 'none';
+  document.getElementById('tab-register').style.display = tab === 'register' ? '' : 'none';
+  document.querySelectorAll('.tab-btn').forEach((b, i) => {
+    b.classList.toggle('active', (i === 0 && tab === 'login') || (i === 1 && tab === 'register'));
+  });
+}
+
+// Allow Enter to send, Shift+Enter for newline
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 140) + 'px';
+}
+
+function scrollBottom() {
+  const w = document.getElementById('messages-wrap');
+  w.scrollTop = w.scrollHeight;
+}
+
+function formatTime(ts) {
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatDay(ts) {
+  const d = new Date(ts);
+  const today = new Date();
+  const diff  = Math.floor((today - d) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  AUTH
+// ═══════════════════════════════════════════════════════════════
+async function doRegister() {
+  clearError();
+  const username = document.getElementById('reg-user').value.trim();
+  const password = document.getElementById('reg-pass').value;
+  const password2 = document.getElementById('reg-pass2').value;
+
+  if (!username || !password) return showError('Please fill in all fields.');
+  if (password !== password2)  return showError('Passwords do not match.');
+
+  showLoading('Generating your encryption keys…');
+  document.getElementById('btn-register').disabled = true;
+
+  try {
+    // 1. Generate key pair
+    const kp = await generateKeyPair();
+
+    // 2. Export public key
+    const publicKeyJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+
+    // 3. Derive wrapping key from password
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const wrappingKey = await deriveWrappingKey(password, salt);
+
+    // 4. Wrap private key
+    const { wrappedPrivateKey, wrapIv } = await wrapPrivateKey(kp.privateKey, wrappingKey);
+
+    // 5. Send to server
+    const res = await fetch('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username, password,
+        publicKeyJwk,
+        wrappedPrivateKey,
+        wrapSalt: buf2b64(salt),
+        wrapIv
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+
+    toast('Account created! Please log in.', 'success');
+    switchTab('login');
+    document.getElementById('login-user').value = username;
+
+  } catch (err) {
+    showError(err.message || 'Registration failed.');
+  } finally {
+    hideLoading();
+    document.getElementById('btn-register').disabled = false;
+  }
+}
+
+async function doLogin() {
+  clearError();
+  const username = document.getElementById('login-user').value.trim();
+  const password = document.getElementById('login-pass').value;
+
+  if (!username || !password) return showError('Please enter username and password.');
+
+  showLoading('Verifying credentials…');
+  document.getElementById('btn-login').disabled = true;
+
+  try {
+    const res  = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+
+    showLoading('Decrypting your private key…');
+
+    // Re-derive wrapping key and unwrap private key
+    const salt = b642buf(data.wrapSalt);
+    const wrappingKey = await deriveWrappingKey(password, salt);
+    const privateKey  = await unwrapPrivateKey(data.wrappedPrivateKey, data.wrapIv, wrappingKey);
+
+    state.me           = username;
+    state.privateKey   = privateKey;
+    state.publicKeyJwk = data.publicKeyJwk;
+    state.sharedKeys   = {};
+    state.messages     = {};
+    state.unread       = {};
+
+    await enterChat();
+
+  } catch (err) {
+    showError(err.message || 'Login failed. Wrong password?');
+  } finally {
+    hideLoading();
+    document.getElementById('btn-login').disabled = false;
+  }
+}
+
+function doLogout() {
+  // Wipe all in-memory key material
+  state = { me: null, privateKey: null, publicKeyJwk: null, partner: null, sharedKeys: {}, users: [], messages: {}, unread: {} };
+  if (socket) { socket.disconnect(); socket = null; }
+  document.getElementById('chat-screen').classList.remove('visible');
+  document.getElementById('auth-screen').style.display = '';
+  document.getElementById('login-pass').value = '';
+  document.getElementById('login-user').value = '';
+  clearError();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CHAT INIT
+// ═══════════════════════════════════════════════════════════════
+async function enterChat() {
+  hideLoading();
+
+  // Set up UI
+  document.getElementById('auth-screen').style.display = 'none';
+  document.getElementById('chat-screen').classList.add('visible');
+  document.getElementById('me-username').textContent = state.me;
+  document.getElementById('me-avatar').textContent   = initials(state.me);
+
+  // Connect socket
+  socket = io();
+  socket.emit('join', state.me);
+
+  socket.on('new_message', async (msg) => {
+    await ingestMessage(msg);
+  });
+
+  socket.on('message_sent', async (msg) => {
+    await ingestMessage(msg);
+  });
+
+  socket.on('user_status', ({ username, online }) => {
+    const u = state.users.find(x => x.username === username);
+    if (u) u.online = online;
+    renderUserList();
+    if (state.partner === username) {
+      document.getElementById('chat-partner-status').textContent = online ? '🟢 online' : 'offline';
+    }
+  });
+
+  await loadUsers();
+}
+
+async function loadUsers() {
+  const res   = await fetch(`/api/users/${state.me}`);
+  state.users = await res.json();
+  renderUserList();
+}
+
+function renderUserList() {
+  const list = document.getElementById('user-list');
+  if (!state.users.length) {
+    list.innerHTML = '<div class="empty-users">No other users yet.<br/>Share this link so<br/>friends can sign up!</div>';
+    return;
+  }
+  list.innerHTML = state.users.map(u => `
+    <div class="user-item ${state.partner === u.username ? 'active' : ''}"
+         onclick="openChat('${u.username}')">
+      <div class="avatar sm">${initials(u.username)}</div>
+      <span class="name">${u.username}</span>
+      <div class="status-dot ${u.online ? 'online' : 'offline'}"></div>
+      <span class="unread-badge ${(state.unread[u.username] || 0) > 0 ? 'show' : ''}"
+            id="badge-${u.username}">
+        ${state.unread[u.username] || ''}
+      </span>
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  OPEN A CONVERSATION
+// ═══════════════════════════════════════════════════════════════
+async function openChat(username) {
+  state.partner = username;
+  state.unread[username] = 0;
+  renderUserList();
+
+  const partner = state.users.find(u => u.username === username) || {};
+  document.getElementById('chat-avatar').textContent       = initials(username);
+  document.getElementById('chat-partner-name').textContent = username;
+  document.getElementById('chat-partner-status').textContent = partner.online ? '🟢 online' : 'offline';
+
+  document.getElementById('chat-empty').style.display  = 'none';
+  document.getElementById('chat-active').style.display = 'flex';
+
+  // Load message history if not cached
+  if (!state.messages[username]) {
+    const res = await fetch(`/api/messages/${state.me}/${username}`);
+    state.messages[username] = await res.json();
+  }
+
+  await renderMessages(username);
+  scrollBottom();
+  document.getElementById('msg-input').focus();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  RENDER MESSAGES
+// ═══════════════════════════════════════════════════════════════
+async function renderMessages(username) {
+  const wrap = document.getElementById('messages-wrap');
+  const msgs = state.messages[username] || [];
+  wrap.innerHTML = '';
+
+  let lastDay = null;
+
+  for (const msg of msgs) {
+    const day = formatDay(msg.timestamp);
+    if (day !== lastDay) {
+      const divider = document.createElement('div');
+      divider.className = 'day-divider';
+      divider.textContent = day;
+      wrap.appendChild(divider);
+      lastDay = day;
+    }
+
+    const isSent = msg.from === state.me;
+    const key    = isSent ? await getSharedKey(username).catch(() => null)
+                          : await getSharedKey(msg.from).catch(() => null);
+
+    let text = '<span class="decrypt-err">⚠ Could not decrypt</span>';
+    if (key) {
+      try { text = escapeHtml(await decryptMsg(msg.ciphertext, msg.iv, key)); }
+      catch (e) { /* keep error text */ }
+    }
+
+    const row = document.createElement('div');
+    row.className = `msg-row ${isSent ? 'sent' : 'recv'}`;
+    row.innerHTML = `
+      <div>
+        <div class="bubble ${isSent ? 'sent' : 'recv'}">${text.replace(/\n/g, '<br>')}</div>
+        <div class="msg-meta">${formatTime(msg.timestamp)}</div>
+      </div>
+    `;
+    wrap.appendChild(row);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  INGEST INCOMING / SENT MESSAGE
+// ═══════════════════════════════════════════════════════════════
+async function ingestMessage(msg) {
+  const other = msg.from === state.me ? msg.to : msg.from;
+
+  // Avoid duplicates
+  if (!state.messages[other]) state.messages[other] = [];
+  if (state.messages[other].some(m => m.id === msg.id)) return;
+  state.messages[other].push(msg);
+
+  // If this conversation is open, render it
+  if (state.partner === other) {
+    await renderMessages(other);
+    scrollBottom();
+  } else if (msg.from !== state.me) {
+    // Increment unread badge
+    state.unread[other] = (state.unread[other] || 0) + 1;
+    renderUserList();
+    toast(`New message from ${other}`, 'info');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  SEND MESSAGE
+// ═══════════════════════════════════════════════════════════════
+async function sendMessage() {
+  const input = document.getElementById('msg-input');
+  const text  = input.value.trim();
+  if (!text || !state.partner) return;
+
+  input.value = '';
+  autoResize(input);
+  document.getElementById('btn-send').disabled = true;
+
+  try {
+    const sharedKey = await getSharedKey(state.partner);
+    const { ciphertext, iv } = await encryptMsg(text, sharedKey);
+
+    const res = await fetch('/api/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: state.me, to: state.partner, ciphertext, iv })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+
+  } catch (err) {
+    toast('Failed to send: ' + err.message, 'error');
+    input.value = text;
+  } finally {
+    document.getElementById('btn-send').disabled = false;
+    input.focus();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════════════════════════
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// Poll for new users every 15 seconds (handles registrations in other tabs)
+setInterval(() => { if (state.me) loadUsers(); }, 15000);
+
+// Enter key on login/register inputs
+document.getElementById('login-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+document.getElementById('reg-pass2').addEventListener('keydown', e => { if (e.key === 'Enter') doRegister(); });
+</script>
+</body>
+</html>
